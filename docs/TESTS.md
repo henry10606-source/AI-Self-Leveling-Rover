@@ -73,13 +73,17 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 | USB／CH340 | Windows 安裝驅動後列為 COM3 |
 | Arduino CLI 1.6.0、Arduino IDE 2.3.11、ArduinoJson 7.4.3 | 已下載或安裝於本機開發環境 |
 | AmebaPro2 4.1.0 與 4.1.1-build20260813 | 兩版的 Windows 前置工具在目前終端皆出現 `Illegal System DLL Relocation`，未進入草稿編譯。4.1.0 標頭也缺少 `Audio::micLevel()`，預覽版標頭含此 API |
-| 電腦上傳真人語音 | WAV、MP4 與 Whisper 備援皆通過，板上語音流程待完成 |
-| Windows 桌面上的 Arduino CLI，AmebaPro2 4.1.1-build20261207 | 教授的錄音範例在 V1／V2 都產生映像，分別為 4,788,224／4,763,648 位元組。修正 DeskPilot 與 ArduinoJson 的 `detail` 名稱衝突後，V2 產生 4,763,648 位元組映像。修正前的 V1 DeskPilot 編譯失敗，V1 尚待重驗 |
-| 韌體燒錄 | 待完成 |
-| 實體麥克風 preset 及觸發音量 | 未執行 |
-| SD 卡完整 AAC 音訊 | 未執行 |
-| 硬體上傳、指令回傳及蜂鳴器播放 | 未執行 |
-| 播放不自觸發；網頁及文字停止 | 未執行 |
-| 實際 Wi-Fi 斷線重連 | 未執行 |
+| 電腦上傳真人語音 | WAV、MP4 與 Whisper 備援皆通過 |
+| Windows 桌面上的 Arduino CLI，AmebaPro2 4.1.1-build20261207 | 教授的錄音範例在 V1／V2 都產生映像，分別為 4,788,224／4,763,648 位元組。修正 ArduinoJson 的 `detail` 名稱衝突後，DeskPilot 的 V1 Wi-Fi 版和 V2 編譯均通過 |
+| 韌體燒錄 | V1 DeskPilot Wi-Fi 版在 COM3 上傳成功 |
+| 板載麥克風、錄音與 Wi-Fi 上傳 | 16 kHz 並以板端音量觸發，microSD AAC／MP4 自動上傳，本機 AI 控制虛擬桌燈通過 |
+| 實體蜂鳴器、播放期間防自觸發與停止 | 待驗證 |
+| 實際 Wi-Fi 斷線重連 | 待驗證 |
 
+### Windows 本機 Wi-Fi 實機驗收
+
+- 16 kHz 診斷版本在 microSD 產生 15.296 秒的單聲道 AAC／MP4。用板上的 USB Mass Storage 模式讀出檔案後，使用者確認說的是 15%。單次語句送入本機 API，Gemma 辨識 `SET_BRIGHTNESS 15`，虛擬桌燈實際更新為 15%（668 ms）。
+- 在 COM3 成功燒錄 DeskPilot V1 Wi-Fi 版本，使用板載類比麥克風、16 kHz 與 microSD。板子加入區網並回報實際心跳，網頁由離線切到監聽中。
+- 2026-12-10 22:19（臺灣時間），使用者在板子前說「喂，幫我開燈」。板子音量觸發錄音，透過 Wi-Fi POST MP4 到本機 FastAPI（HTTP 202）。Gemma 轉寫為「喂,幫我開燈。」，回傳 `LIGHT_ON`（10,898 ms），虛擬桌燈由關閉切換為開啟，板子隨後恢復監聽。
+- 本輪保持蜂鳴器腳位未設定，PWM、實際發聲、播放停止與實際 Wi-Fi 斷線重連待測。
 使用 `python -m backend.probe` 取得真實模型結果，再依 SETUP 操作板子。記下完整實際逐字稿、預期/實際指令、推論 ms、硬體執行結果及錯誤；不要預填成功。
