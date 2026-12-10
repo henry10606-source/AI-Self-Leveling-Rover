@@ -60,6 +60,8 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 
 實際啟動 FastAPI 後，文字及 WAV／MP4 音訊上傳均將虛擬桌燈設為 50%（397／785／728 ms）。WebSocket 回傳狀態，事件寫入本機歷史。無效指令回 422，無效容器回 400，建立真實 HTTP 連線後提早切斷的上傳亦留下錯誤。Ollama API 未啟動時，實際測得本機連線拒絕、前端可取得推論錯誤，虛擬裝置維持原狀。未取得板子心跳時，硬體保持離線，沒有音量或蜂鳴器成功狀態。
 
+另用 3.49 秒真人 AAC 錄音驗收「燈光調整成百分之五十」。本機 FFmpeg 轉成 WAV、MP4 後，兩次透過 FastAPI 都回 HTTP 202，WebSocket 都收到 `SET_BRIGHTNESS 50` 與虛擬亮度 50%，分別耗時 1,226／680 ms。Whisper Base 在另一個 CUDA 程序轉寫同一段音訊為「燈光調整成50%」，再交給 Gemma，結果同樣為 `SET_BRIGHTNESS 50`，冷啟動總計 20,711 ms。原始錄音與轉檔保留在本機。
+
 ## 靜態展示
 
 以 Node 執行原本網頁的十個靜態按鈕事件，全部符合預期，硬體始終離線。GitHub Pages 回 HTTP 200。
@@ -71,7 +73,7 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 | USB／CH340 | Windows 安裝驅動後列為 COM3 |
 | Arduino CLI 1.6.0、Arduino IDE 2.3.11、ArduinoJson 7.4.3 | 已下載或安裝於本機開發環境 |
 | AmebaPro2 4.1.0 與 4.1.1-build20260813 | 兩版的 Windows 前置工具在目前終端皆出現 `Illegal System DLL Relocation`，未進入草稿編譯。4.1.0 標頭也缺少 `Audio::micLevel()`，預覽版標頭含此 API |
-| 真人語音上傳 | 待驗證 |
+| 電腦上傳真人語音 | WAV、MP4 與 Whisper 備援皆通過，板上語音流程待完成 |
 | 韌體燒錄 | 待完成 |
 | 實體麥克風 preset 及觸發音量 | 未執行 |
 | SD 卡完整 AAC 音訊 | 未執行 |
