@@ -74,6 +74,7 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 | Arduino CLI 1.6.0、Arduino IDE 2.3.11、ArduinoJson 7.4.3 | 已下載或安裝於本機開發環境 |
 | AmebaPro2 4.1.0 與 4.1.1-build20260813 | 兩版的 Windows 前置工具在目前終端皆出現 `Illegal System DLL Relocation`，未進入草稿編譯。4.1.0 標頭也缺少 `Audio::micLevel()`，預覽版標頭含此 API |
 | 電腦上傳真人語音 | WAV、MP4 與 Whisper 備援皆通過，板上語音流程待完成 |
+| Windows 桌面上的 Arduino CLI，AmebaPro2 4.1.1-build20261207 | 教授的錄音範例在 V1／V2 都產生映像，分別為 4,788,224／4,763,648 位元組。修正 DeskPilot 與 ArduinoJson 的 `detail` 名稱衝突後，V2 產生 4,763,648 位元組映像。修正前的 V1 DeskPilot 編譯失敗，V1 尚待重驗 |
 | 韌體燒錄 | 待完成 |
 | 實體麥克風 preset 及觸發音量 | 未執行 |
 | SD 卡完整 AAC 音訊 | 未執行 |
