@@ -1,225 +1,61 @@
-# AI Self-Leveling Rover
+# DeskPilot AIoT 智慧桌面助理
 
-## 專題名稱
+國立臺灣海洋大學｜人工智慧與物聯網裝置設計期末專題
 
-**AMB82-MINI 四輪 AI 自動水平載物平台車**
+**實體：AMB82-MINI 麥克風 + 被動式蜂鳴器。AI：電腦端 Gemma 4 E2B / Ollama，必要時 Whisper Base。**
 
-**English:**  
-AI Self-Leveling Rover: AMB82-MINI Four-Wheel Mobile Platform with Two-Axis Auto-Leveling
+- [GitHub Pages 靜態展示](https://henry10606-source.github.io/AI-Self-Leveling-Rover/)
+- [完整專題提案](PROPOSAL.md) · [系統架構](docs/ARCHITECTURE.md) · [測試紀錄](docs/TESTS.md)
+- [安裝與硬體操作教學](docs/SETUP.md)
 
----
+## 三種模式
 
-## 專題簡介
+| 模式 | 位置 | AI | 實體硬體 |
+|---|---|---|---|
+| 靜態展示 | GitHub Pages 或本機 index.html | 預設測試事件，非 AI | 永遠離線 |
+| 本機測試 | start-test.bat | 真實 Ollama、錄音檔測試 | 不接板子；不宣稱播放 |
+| 正式硬體 | start-hardware.bat | 真實模型 | 心跳、音量、錄音、傳輸及播放由板子回報 |
 
-本專題以 **AMB82-MINI** 為主要控制核心，製作一台四輪移動平台車。
+## 快速開始（Windows）
 
-當車體在上坡、下坡，或左右傾斜時，系統會透過外接 IMU 即時偵測車體的 **Pitch** 與 **Roll**，並利用兩顆 Servo Motor 控制上方雙軸平台，以反方向補償車體傾角，使載物平台盡可能維持水平。
+1. 安裝 Python 3.11、Ollama、FFmpeg（確認 PATH 能執行 ffmpeg）。
+2. 在終端機執行 `ollama pull gemma4:e2b`。Ollama 必須執行於本機 11434 port。
+3. 下載 Repository ZIP、解壓縮，執行 `start-test.bat`；第一次會安裝套件。
+4. 開啟 http://127.0.0.1:5000 ，輸入「唱一首歌給我聽」等中文指令；可上傳 MP4/WAV（≤1 MiB）。
+5. 正式硬體請先閱讀 [SETUP](docs/SETUP.md) 再燒錄。GPIO 預設未設定，不能假定可直接接腳。
 
-除了基本的自動水平控制外，本專題也規劃加入 **Wi-Fi IoT 監控介面**與**地形狀態辨識功能**，讓使用者可以查看車體傾角、平台補償角度、移動狀態與地形狀態。
+如果要強制使用 Whisper：在 PowerShell 執行 `$env:DESKPILOT_AUDIO_MODE="whisper"` 後執行 `.\start-test.bat`。預設 auto 先嘗試教授示範的 input_audio，失敗時嘗試 WAV，再落回 Whisper。即便直接 API 成功，也須聽寫對照驗證品質；不佳請改 whisper。Whisper Base 初次啟動需要下載模型；CPU 也能運作。
 
----
+## 主要檔案
 
-## 主要功能
+- `firmware/DeskPilot/DeskPilot.ino`：錄音、上傳、狀態與非阻塞旋律。
+- `firmware/DeskPilot/config.h`：Wi-Fi、伺服器、麥克風、GPIO、蜂鳴器型態。
+- `backend/ai.py`：Gemma 語音/文字 API、Whisper 備援、嚴格 JSON 指令驗證。
+- `backend/app.py`：FastAPI、心跳/佇列、WebSocket、歷史紀錄、虛擬助理。
+- `index.html` / `style.css` / `app.js`：共用本機監測與靜態展示介面。
+- `backend/probe.py`：真正模型驗收工具。
+- `tests/test_deskpilot.py`：軟體整合測試（注入 mock AI，不代表辨識準確率）。
+- `archive/rover/`：舊專題提案及頁面，保留原始版本。
 
-- 四輪前進、後退、左轉、右轉與停止
-- IMU 即時量測 Pitch / Roll
-- 雙軸 Servo 自動水平補償
-- 上坡與下坡時維持平台水平
-- 左右傾斜時維持平台水平
-- PID 或比例控制進行姿態補償
-- Wi-Fi IoT 狀態監控
-- 地形狀態辨識
-- 傾角過大、感測器異常或通訊中斷時自動停止
+## 參考原始碼（教授提供）
 
----
+- [EdgeAI-AmebaPro2](https://github.com/rkuo2000/EdgeAI-AmebaPro2)
+  - Ollama_sendAudio.ino：音量觸發、Audio/AAC/MP4、SD 掛載與 HTTP 寫入。
+  - RecordMP4_Audio_SDcard.ino：純音訊錄製。
+  - AmebaPro2_Whisper_LLM_server.py：FastAPI 接音訊、Whisper 及 LLM 管線。
+- [AI-exercise](https://github.com/rkuo2000/AI-exercise)
+  - ollama_audio.py、ollama_chat.py、asr_whisper.py：模型介接。
+  - Gemma4-E2B_SFT_Audio.ipynb：德文 ASR 微調教學，非本專題必要訓練。
+  - Ollama.md：Ollama 安裝、模型管理。
+- [Ameba PWM 蜂鳴器範例](https://ameba-doc-arduino-sdk.readthedocs-hosted.com/en/latest/ameba_pro2/amb82-mini/Example_Guides/PWM/Buzzer%20Play%20Melody.html)：tone/noTone API。
+- [Ollama API compatibility](https://docs.ollama.com/api/openai-compatibility)
 
-## 系統架構
+已參考並沿用上述 API 與管線；新增 DeskPilot 自有分流/執行邏輯，未複製教授的網路密碼及 API key。蜂鳴器播放公共領域旋律「小星星」。
 
-```text
-                        使用者
-                          │
-                    Wi-Fi / Web UI
-                          │
-                          ▼
-                 ┌─────────────────┐
-                 │    AMB82-MINI   │
-                 │                 │
-                 │ IoT Interface   │
-                 │ Terrain Logic   │
-                 │ PID Controller  │
-                 │ Safety Control  │
-                 └────────┬────────┘
-                          │
-             ┌────────────┼────────────┐
-             │            │            │
-             ▼            ▼            ▼
-            IMU       Motor Driver   2 Servo
-             │            │            │
-       Pitch / Roll    4 DC Motors   水平平台
-```
+## 限制及驗證狀態
 
----
-
-## 自動水平原理
-
-平台目標角度設定為：
-
-```text
-Target Pitch = 0°
-Target Roll  = 0°
-```
-
-控制誤差為：
-
-\[
-e_{pitch}=0^\circ-	heta_{pitch}
-\]
-
-\[
-e_{roll}=0^\circ-	heta_{roll}
-\]
-
-控制器依照誤差控制兩顆 Servo，使平台朝車體傾斜的反方向補償。
-
-進階版本可使用 PID：
-
-\[
-u(t)=K_Pe(t)+K_I\int e(t)\,dt+K_D\frac{de(t)}{dt}
-\]
-
----
-
-## 硬體規劃
-
-| 元件 | 數量 | 備註 |
-|---|---:|---|
-| AMB82-MINI | 1 | 老師提供 |
-| 外接 6 軸 IMU | 1 | 自備 |
-| 高扭力 Servo Motor | 2 | 自備 |
-| 四輪車底盤 | 1 | 自備 |
-| DC 減速馬達 | 4 | 自備 |
-| 馬達驅動模組 | 1 或以上 | 自備 |
-| 輪子 | 4 | 自備 |
-| 電池 / 供電模組 | 1 組 | 自備 |
-| Servo 獨立供電 / 降壓模組 | 1 | 自備 |
-| 雙軸平台機構 | 1 | 自製或購買 |
-| 杜邦線、螺絲、支架等 | 若干 | 自備 |
-
----
-
-## AI / IoT 功能
-
-系統可依 IMU 資料判斷目前狀態，例如：
-
-```text
-FLAT
-UPHILL
-DOWNHILL
-LEFT_TILT
-RIGHT_TILT
-UNSTABLE
-```
-
-IoT 介面預計顯示：
-
-```text
-Robot Status
-Pitch
-Roll
-Pitch Servo Angle
-Roll Servo Angle
-Terrain State
-Auto-Level Status
-Motor Speed
-```
-
----
-
-## 安全機制
-
-當系統偵測到以下狀況時，可由 AMB82-MINI 直接停止移動：
-
-```text
-傾角超過安全限制
-IMU 資料異常
-Wi-Fi / 控制通訊逾時
-Servo 超過機構安全角度
-供電電壓異常
-```
-
-AI 或遠端指令不能覆蓋本地安全邏輯。
-
----
-
-## 預計開發流程
-
-```text
-1. AMB82-MINI + IMU 測試
-        ↓
-2. 單軸 Servo 水平補償
-        ↓
-3. Pitch + Roll 雙軸補償
-        ↓
-4. 四輪底盤與馬達控制
-        ↓
-5. 水平平台安裝至車體
-        ↓
-6. 斜坡實際測試
-        ↓
-7. IoT Dashboard
-        ↓
-8. 地形狀態辨識
-```
-
----
-
-## 預計測試
-
-預計使用不同坡度進行測試：
-
-```text
-0°
-10°
-20°
-30°
-```
-
-主要評估：
-
-- 平台水平誤差
-- Servo 反應速度
-- 穩定時間
-- 是否產生明顯震盪
-- 四輪車爬坡能力
-- 車體移動時平台是否仍能保持水平
-
-初期目標為：
-
-```text
-靜態平台水平誤差 ≤ ±3°
-```
-
----
-
-## 專題文件
-
-完整專題規劃請參考：
-
-**[PROPOSAL.md](./PROPOSAL.md)**
-
----
-
-## 專題狀態
-
-```text
-目前階段：Proposal / Hardware Planning
-主控板：AMB82-MINI
-平台設計：雙軸自動水平
-移動方式：四輪驅動
-```
-
----
-
-## 課程
-
-**人工智慧與物聯網裝置設計 期末專題**
+- 軟體測試通過，真實 AI 模型、AMB82 Arduino 編譯及實機未驗證。
+- 本機服務設計為單板、單一使用者、信任的區域網路。不要開放網際網路連線。沒有音訊或感測資料上傳至雲端的必要。
+- 音量是板子 micLevel() 原始值，不是校準 dB；進度顯示 PWM 程式回報，不代表有獨立聲音感測驗證。
+- 播放時停用麥克風監聽，防止自觸發；停止播放由網頁按鈕或電腦端文字指令完成。若要播放時仍能用板子語音停止，需另外實測回音消除或實作按鍵，不宣稱現階段支援。
+- 歷史記錄保存在本機 data/history.jsonl；含辨識文字。不要散布敏感語音記錄。
