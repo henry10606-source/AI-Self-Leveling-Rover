@@ -20,8 +20,8 @@ MP4Recording mp4;
 StreamIO monitor(1,1), audioToAAC(1,1), aacToMp4(1,1);
 AmebaFatFS fs;
 WiFiClient client;
-String state="listening", detail="", commandId="", clipName="";
-bool monitorOn=false, sdReady=false;
+String state="listening", statusDetail="", commandId="", clipName="";
+bool monitorOn=false, sdReady=false, hasVolume=false;
 int volume=0;
 unsigned long counter=0, lastHeartbeat=0, lastPoll=0, lastWifi=0, nextNote=0, waitStart=0, quietUntil=0;
 int noteIndex=-1;
@@ -65,16 +65,23 @@ bool response(String& body){
 }
 bool report(){
   JsonDocument d;
-  d["state"]=state; d["volume"]=volume; d["detail"]=detail;
+  d["state"]=state; d["detail"]=statusDetail;
+  if(hasVolume)d["volume"]=volume;
   if(commandId.length())d["command_id"]=commandId;
   String payload,body;serializeJson(d,payload);
   bool ok=beginRequest("POST","/api/hardware/report","application/json",payload.length())&&writeAll((const uint8_t*)payload.c_str(),payload.length())&&response(body);
   client.stop();lastHeartbeat=millis();
-  Serial.println(state+" "+detail+(ok?" [reported]":" [report unavailable]"));return ok;
+  Serial.println(state+" "+statusDetail+(ok?" [reported]":" [report unavailable]"));return ok;
 }
-void stopMonitor(){if(monitorOn){monitor.end();monitorOn=false;}}
+void stopMonitor(){
+  if(monitorOn){monitor.end();monitorOn=false;}
+  hasVolume=false;
+}
 bool startMonitor(){
-  if(!monitorOn){monitorOn=monitor.begin()==0;}
+  if(!monitorOn){
+    audio.muteMic(0);
+    monitorOn=monitor.begin()==0;
+  }
   return monitorOn;
 }
 void silence(){
@@ -84,13 +91,14 @@ void silence(){
   }
 }
 void finish(const String& result,const String& reason){
-  silence(); noteIndex=-1;state=result;detail=reason;quietUntil=millis()+900;report();
+  silence(); noteIndex=-1;state=result;statusDetail=reason;quietUntil=millis()+900;report();
 }
 void play(const String& id){
   stopMonitor();
   commandId=id;
   if(BUZZER_PIN<0||BUZZER_ACTIVE){finish("error","Set PWM pin and use passive buzzer");return;}
-  state="playing";detail="PWM melody started";volume=0;
+  audio.muteMic(1);
+  state="playing";statusDetail="PWM melody started";
   noteIndex=0;nextNote=millis();
   // Start actual PWM before reporting playing.
   tone(BUZZER_PIN,notes[0],lengths[0]*280);nextNote=millis()+lengths[0]*330;noteIndex=1;report();
@@ -107,18 +115,18 @@ void poll(){
   JsonDocument d;if(deserializeJson(d,body))return;
   if(d["command"].is<const char*>()){
     String cmd=d["command"].as<const char*>(), id=d["id"].as<const char*>();
-    if(cmd=="STOP_MUSIC"){String prior=commandId; if(state=="playing"){finish("stopped","PWM playback interrupted");}commandId=id;finish("stopped","PWM output stopped");}
+    if(cmd=="STOP_MUSIC"){if(state=="playing"){finish("stopped","PWM playback interrupted");}commandId=id;finish("stopped","PWM output stopped");}
     else if(cmd=="PLAY_MUSIC"){
-      if(state=="playing"){String prior=commandId;finish("stopped","Replaced by new play command");}
+      if(state=="playing"){finish("stopped","Replaced by new play command");}
       play(id);
     }
   }else if(state=="waiting" && !d["processing"].as<bool>()){
-    state="listening";detail="AI response received; no physical command";commandId="";report();
+    state="listening";statusDetail="AI response received; no physical command";commandId="";report();
   }
 }
 void errorState(const String& message){stopMonitor();finish("error",message);}
 bool capture(){
-  stopMonitor();state="recording";detail="Recording audio-only AAC/MP4";report();
+  stopMonitor();state="recording";statusDetail="Recording audio-only AAC/MP4";report();
   if(!sdReady){sdReady=fs.begin();if(!sdReady){errorState("SD mount failed");return false;}}
   do{clipName="DP"+String(++counter);}while(fs.exists(String(fs.getRootPath())+clipName+".mp4"));
   mp4.setRecordingFileName(clipName.c_str());
@@ -138,7 +146,7 @@ bool capture(){
   return true;
 }
 bool upload(){
-  state="uploading";detail="Uploading recorded MP4";report();
+  state="uploading";statusDetail="Uploading recorded MP4";report();
   String path=String(fs.getRootPath())+clipName+".mp4";
   File file=fs.open(path);
   size_t size=file?file.size():0;
@@ -150,7 +158,7 @@ bool upload(){
   ok=ok&&remaining==0&&response(body);client.stop();
   if(!ok){errorState("Audio upload failed; clip retained");return false;}
   fs.remove(path); // keep FS mounted, as instructor warns
-  state="waiting";detail="Server accepted audio; AI pending";waitStart=millis();report();return true;
+  state="waiting";statusDetail="Server accepted audio; AI pending";waitStart=millis();report();return true;
 }
 void setup(){
   Serial.begin(115200);
@@ -166,7 +174,7 @@ void setup(){
 }
 void loop(){
   if(WiFi.status()!=WL_CONNECTED){
-    if(state=="playing"){silence();noteIndex=-1;state="error";detail="WiFi disconnected, playback stopped";}
+    if(state=="playing"){silence();noteIndex=-1;state="error";statusDetail="WiFi disconnected, playback stopped";}
     stopMonitor();
     if(millis()-lastWifi>5000){lastWifi=millis();WiFi.begin(WIFI_SSID,WIFI_PASS);}delay(40);return;
   }
@@ -175,11 +183,12 @@ void loop(){
   if(millis()-lastPoll>500){lastPoll=millis();poll();}
   if(state=="waiting" && millis()-waitStart>240000)errorState("AI wait timed out");
   if(state=="completed"||state=="stopped"||state=="error"){
-    if((long)(millis()-quietUntil)>=0 && report()){state="listening";commandId="";detail="";report();}
+    if((long)(millis()-quietUntil)>=0 && report()){state="listening";commandId="";statusDetail="";report();}
   }
   if(state=="listening"){
     if(!startMonitor()){errorState("Mic monitor failed");delay(500);return;}
     volume=audio.micLevel();
+    hasVolume=volume>=0;
     if(volume>TRIGGER_VOL){if(capture())upload();}
   }
   delay(25);

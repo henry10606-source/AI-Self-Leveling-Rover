@@ -1,5 +1,5 @@
 #pragma once
-// Copy to config.local.h for private settings (gitignored).
+// Put only the private #define settings in config.local.h (gitignored).
 #if __has_include("config.local.h")
 #include "config.local.h"
 #else
