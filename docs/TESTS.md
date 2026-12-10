@@ -1,6 +1,6 @@
 # 測試紀錄
 
-2026-12-10 · 開發環境 Python 3.12 / FastAPI 0.141.1；未安裝 Ollama、Whisper 及 AMB82 Arduino 工具鏈。
+2026-12-10 · Windows 11，Python 3.11.5（64 位元），FastAPI 0.166.0，Ollama 0.40.21，FFmpeg 9.1，RTX 5070／NVIDIA 617.14。
 
 ## 自動化整合測試（11 項）
 執行 `python -m unittest discover -s tests -v`，11 項通過；另執行 `node --check app.js`、`python -m compileall -q backend`。注入 MockAI 預期模型回覆，驗證 API、命令分流、狀態、schema 與 WebSocket。**不能據此聲稱模型準確率或實機通過。**
@@ -23,17 +23,60 @@
 | WebSocket、靜態資產 | 快照/200 | 通過 |
 | 停止佇列優先 | 取消未送 PLAY | 通過 |
 
-## 實測驗收待完成（請在實際電腦及板子填寫）
-| 測試 | 結果 |
+## 真實模型及本機 HTTP 驗收
+
+`python -m backend.probe` 在本機跑過 13 個文字案例，涵蓋全部十種意圖。Gemma 透過 Ollama 原生 JSON Schema 輸出，FastAPI 另用 Pydantic 驗證。Ollama 顯示 `100% GPU`（Vulkan）。暖機後 310–468 ms；初次載入與首次推論合計曾量到 71,425 ms。
+
+| 輸入 | 實際輸出 | ms |
+|---|---|---:|
+| 唱一首歌給我聽 | PLAY_MUSIC | 390 |
+| 我想聽點音樂 | PLAY_MUSIC | 324 |
+| 停止播放 | STOP_MUSIC | 330 |
+| 幫我開燈 | LIGHT_ON | 333 |
+| 燈光調整成 50% | SET_BRIGHTNESS 50 | 361 |
+| 開始 25 分鐘番茄鐘 | START_POMODORO 1500 | 370 |
+| 量子力學的拉格朗日量是什麼 | UNKNOWN | 310 |
+| 把燈熄掉，可以休息了 | LIGHT_OFF | 322 |
+| 提醒我兩分半後休息 | START_TIMER 150 | 374 |
+| 不用再倒數了 | STOP_TIMER | 325 |
+| 桌面現在溫度和濕度是多少 | QUERY_ENVIRONMENT | 352 |
+| 一邊幫我開燈，一邊放音樂 | UNKNOWN | 380 |
+| 這一輪專注九分鐘，開個番茄鐘 | START_POMODORO 540 | 468 |
+
+音訊使用 Piper Huayan 產生的合成中文語音。直接 API 為 `/v1/audio/transcriptions`，音訊處理時間包含轉寫，總時間另包含 Gemma 的意圖分類。
+
+| 路徑 | 實際結果 | 時間 |
+|---|---|---:|
+| MP4 原檔 → Ollama | HTTP 400，拒絕容器 | 292 ms |
+| WAV 原檔 → Ollama → Gemma | 「燈光調整成50%」→ SET_BRIGHTNESS 50 | 5,204 ms（首次音訊） |
+| MP4 → FFmpeg → WAV → Gemma | 「燈光調整成50%」→ SET_BRIGHTNESS 50 | 1,341 ms |
+| MP4 → FFmpeg → WAV → Gemma | 「我想听点音乐」→ PLAY_MUSIC | 872 ms |
+| MP4 → FFmpeg → WAV → Gemma | 「開始25分鐘番茄鐘」→ START_POMODORO 1500 | 928 ms |
+| MP4 → Whisper Base → Gemma | 「燈光調整成50%」→ SET_BRIGHTNESS 50 | 26,861 ms（獨立 Python 程序冷啟動） |
+| MP4 → Whisper Base → Gemma | 「我想听点音乐」→ PLAY_MUSIC | 21,596 ms（獨立 Python 程序冷啟動） |
+| MP4 → Whisper Base → Gemma | 「开始25分钟,翻起重」→ START_TIMER 1500，與番茄鐘預期不符 | 20,662 ms（獨立 Python 程序冷啟動） |
+
+PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量及 Whisper Base。Whisper Base 同一程序內的三段 CPU 轉寫耗時 935／500／527 ms，CUDA 首段 14,879 ms、後兩段 135／171 ms。
+
+實際啟動 FastAPI 後，文字及 WAV／MP4 音訊上傳均將虛擬桌燈設為 50%（397／785／728 ms）。WebSocket 回傳狀態，事件寫入本機歷史。無效指令回 422，無效容器回 400，建立真實 HTTP 連線後提早切斷的上傳亦留下錯誤。Ollama API 未啟動時，實際測得本機連線拒絕、前端可取得推論錯誤，虛擬裝置維持原狀。未取得板子心跳時，硬體保持離線，沒有音量或蜂鳴器成功狀態。
+
+## 靜態展示
+
+以 Node 執行原本網頁的十個靜態按鈕事件，全部符合預期，硬體始終離線。GitHub Pages 回 HTTP 200。
+
+## AMB82-MINI 實機／韌體
+
+| 測試 | 目前結果 |
 |---|---|
-| Ollama gemma4:e2b 真實文字推論與時間 | 未執行 |
-| direct MP4 / WAV input_audio | 未執行 |
-| 中文 Whisper Base 辨識與 Gemma 分類 | 未執行 |
-| Arduino 編譯、燒錄、SDK 版本 | 未執行 |
+| USB／CH340 | Windows 安裝驅動後列為 COM3 |
+| Arduino CLI 1.6.0、Arduino IDE 2.3.11、ArduinoJson 7.4.3 | 已下載或安裝於本機開發環境 |
+| AmebaPro2 4.1.0 與 4.1.1-build20260813 | 兩版的 Windows 前置工具在目前終端皆出現 `Illegal System DLL Relocation`，未進入草稿編譯。4.1.0 標頭也缺少 `Audio::micLevel()`，預覽版標頭含此 API |
+| 真人語音上傳 | 待驗證 |
+| 韌體燒錄 | 待完成 |
 | 實體麥克風 preset 及觸發音量 | 未執行 |
 | SD 卡完整 AAC 音訊 | 未執行 |
 | 硬體上傳、指令回傳及蜂鳴器播放 | 未執行 |
 | 播放不自觸發；網頁及文字停止 | 未執行 |
-| 實際 Wi-Fi 斷線重連及模型停機 | 未執行 |
+| 實際 Wi-Fi 斷線重連 | 未執行 |
 
 使用 `python -m backend.probe` 取得真實模型結果，再依 SETUP 操作板子。記下完整實際逐字稿、預期/實際指令、推論 ms、硬體執行結果及錯誤；不要預填成功。

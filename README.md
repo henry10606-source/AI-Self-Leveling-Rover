@@ -24,7 +24,7 @@
 4. 開啟 http://127.0.0.1:5000 ，輸入「唱一首歌給我聽」等中文指令；可上傳 MP4/WAV（≤1 MiB）。
 5. 正式硬體請先閱讀 [SETUP](docs/SETUP.md) 再燒錄。GPIO 預設未設定，不能假定可直接接腳。
 
-如果要強制使用 Whisper：在 PowerShell 執行 `$env:DESKPILOT_AUDIO_MODE="whisper"` 後執行 `.\start-test.bat`。預設 auto 先嘗試教授示範的 input_audio，失敗時嘗試 WAV，再落回 Whisper。即便直接 API 成功，也須聽寫對照驗證品質；不佳請改 whisper。Whisper Base 初次啟動需要下載模型；CPU 也能運作。
+預設 `auto` 先使用 Ollama 語音轉文字 API，MP4 會由 FFmpeg 轉成 WAV，失敗時使用 Whisper Base。可在 PowerShell 設定 `$env:DESKPILOT_AUDIO_MODE="whisper"` 強制使用 Whisper。Whisper Base 初次啟動會下載模型，可使用 GPU 或 CPU。請以錄音核對中文轉寫品質。
 
 ## 主要檔案
 
@@ -54,7 +54,8 @@
 
 ## 限制及驗證狀態
 
-- 軟體測試通過，真實 AI 模型、AMB82 Arduino 編譯及實機未驗證。
+- Windows 本機已驗證 Gemma 4 E2B 的 13 個中文文字案例，以及合成語音的 WAV 和 MP4 上傳。Whisper Base 已驗證 CPU 和 RTX 5070，轉寫表現依語句而異。詳細數據見 [測試紀錄](docs/TESTS.md)。
+- AMB82-MINI 已辨識為 CH340 序列裝置。韌體編譯、燒錄與板上音訊流程須獨立驗收。
 - 本機服務設計為單板、單一使用者、信任的區域網路。不要開放網際網路連線。沒有音訊或感測資料上傳至雲端的必要。
 - 音量是板子 micLevel() 原始值，不是校準 dB；進度顯示 PWM 程式回報，不代表有獨立聲音感測驗證。
 - 播放時停用麥克風監聽，防止自觸發；停止播放由網頁按鈕或電腦端文字指令完成。若要播放時仍能用板子語音停止，需另外實測回音消除或實作按鍵，不宣稱現階段支援。

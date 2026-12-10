@@ -79,9 +79,13 @@ class DeskTests(unittest.TestCase):
         self.assertEqual(cmd["command"],"PLAY_MUSIC")
         self.report("playing",command_id=cmd["id"])
         self.assertEqual(self.client.get("/api/state").json()["hardware"]["buzzer"],"playing")
-        self.report("completed",command_id=cmd["id"])
+        completed = self.client.post("/api/hardware/report", json={
+            "state": "completed", "command_id": cmd["id"],
+        })
+        self.assertEqual(completed.status_code, 200)
         self.assertEqual(self.client.get("/api/state").json()["pending"],[])
         self.assertEqual(self.client.get("/api/state").json()["hardware"]["state"],"completed")
+        self.assertIsNone(self.client.get("/api/state").json()["hardware"]["volume"])
     def test_disconnect(self):
         self.desk.mode="hardware";self.report("listening")
         self.client.post("/api/manual",json={"command":"PLAY_MUSIC"})
