@@ -14,7 +14,27 @@
 #include "config.h"
 
 AudioSetting configA(MIC_PRESET);
+#if USE_BOARD_SPEAKER
+class SpeakerAudio : public Audio {
+public:
+  bool canPlay() const {
+    if (!_p_mmf_context) return false;
+    auto* codec = static_cast<audio_ctx_t*>(_p_mmf_context->priv);
+    return codec && codec->audio_inited && audio_get_tx_start_status(codec->audio);
+  }
+
+  void queuePcm(int16_t* samples, size_t count) {
+    mm_queue_item_t frame{};
+    frame.data_addr = reinterpret_cast<uint32_t>(samples);
+    frame.size = count * sizeof(*samples);
+    frame.type = AV_CODEC_ID_PCM_RAW;
+    _p_mmf_context->module->handle(_p_mmf_context->priv, &frame, nullptr);
+  }
+};
+SpeakerAudio audio;
+#else
 Audio audio;
+#endif
 AAC aac;
 MP4Recording mp4;
 StreamIO monitor(1,1), audioToAAC(1,1), aacToMp4(1,1);
@@ -29,6 +49,50 @@ int noteIndex=-1;
 const int notes[]={262,262,392,392,440,440,392,349,349,330,330,294,294,262,392,392,349,349,330,330,294,392,392,349,349,330,330,294,262,262,392,392,440,440,392,349,349,330,330,294,294,262};
 const int lengths[]={1,1,1,1,1,1,2,1,1,1,1,1,1,2,1,1,1,1,1,1,2,1,1,1,1,1,1,2,1,1,1,1,1,1,2,1,1,1,1,1,1,2};
 const int NOTE_COUNT=sizeof(notes)/sizeof(notes[0]);
+
+#if USE_BOARD_SPEAKER
+// AmebaPro2's mono 16-bit codec uses 640-byte PCM DMA pages.
+constexpr size_t PCM_SAMPLES = 320;
+constexpr unsigned long BUFFERED_FRAMES = 4;
+int16_t pcm[PCM_SAMPLES];
+unsigned long nextFrameAt = 0, speakerTailAt = 0;
+uint32_t samplesInNote = 0, phase = 0;
+bool speakerActive = false;
+
+unsigned long frameMs() { return PCM_SAMPLES * 1000UL / configA._sampleRate; }
+
+void feedSpeaker() {
+  if (!speakerActive || noteIndex >= NOTE_COUNT) return;
+  const unsigned long now = millis();
+  const unsigned long period = frameMs();
+  // After a network stall, refill the drained queue without sending a burst of late frames.
+  if (static_cast<long>(now - nextFrameAt) > static_cast<long>(period)) nextFrameAt = now;
+  const unsigned long limit = now + (BUFFERED_FRAMES - 1) * period;
+  while (noteIndex < NOTE_COUNT && static_cast<long>(limit - nextFrameAt) >= 0) {
+    for (auto& sample : pcm) {
+      sample = 0;
+      if (noteIndex >= NOTE_COUNT) continue;
+      const uint32_t duration = configA._sampleRate * lengths[noteIndex] * 330 / 1000;
+      const uint32_t audible = configA._sampleRate * lengths[noteIndex] * 280 / 1000;
+      if (samplesInNote < audible) {
+        const int32_t triangle = static_cast<int32_t>(phase < 32768 ? phase : 65535 - phase);
+        const uint32_t ramp = configA._sampleRate / 200;
+        const uint32_t edge = min(ramp, min(samplesInNote, audible - samplesInNote));
+        sample = (triangle - 16384) * 8000 / 16384 * static_cast<int32_t>(edge) / static_cast<int32_t>(ramp);
+        phase = (phase + (static_cast<uint32_t>(notes[noteIndex]) << 16) / configA._sampleRate) & 0xFFFF;
+      }
+      if (++samplesInNote == duration) {
+        ++noteIndex;
+        samplesInNote = phase = 0;
+      }
+    }
+    audio.queuePcm(pcm, PCM_SAMPLES);
+    nextFrameAt += period;
+    // Wait for the queued frame and the codec's DMA pages before reporting completion.
+    speakerTailAt = nextFrameAt + BUFFERED_FRAMES * period;
+  }
+}
+#endif
 
 bool writeAll(const uint8_t* ptr,size_t size){
   unsigned long progress=millis();
@@ -50,6 +114,9 @@ bool response(String& body){
   String line; bool headers=true, first=true; int status=0;
   unsigned long start=millis();
   while(client.connected()||client.available()){
+#if USE_BOARD_SPEAKER
+    feedSpeaker();
+#endif
     if(millis()-start>4000){client.stop();return false;}
     if(!client.available()){delay(2);continue;}
     char c=client.read();
@@ -85,10 +152,15 @@ bool startMonitor(){
   return monitorOn;
 }
 void silence(){
+#if USE_BOARD_SPEAKER
+  audio.muteSpk(1);
+  speakerActive = false;
+#else
   if(BUZZER_PIN>=0){
     if(BUZZER_ACTIVE) digitalWrite(BUZZER_PIN,BUZZER_ACTIVE_HIGH?LOW:HIGH);
     else noTone(BUZZER_PIN);
   }
+#endif
 }
 void finish(const String& result,const String& reason){
   silence(); noteIndex=-1;state=result;statusDetail=reason;quietUntil=millis()+900;report();
@@ -96,18 +168,42 @@ void finish(const String& result,const String& reason){
 void play(const String& id){
   stopMonitor();
   commandId=id;
+#if USE_BOARD_SPEAKER
+  if (!audio.canPlay()) { finish("error", "Speaker codec not running"); return; }
+  audio.muteMic(1);
+  // Let any queued PCM from a replaced playback drain while muted.
+  const long drain = speakerTailAt ? static_cast<long>(speakerTailAt - millis()) : 0;
+  if (drain > 0) delay(drain);
+  nextFrameAt = millis();
+  samplesInNote = phase = 0;
+  noteIndex = 0;
+  speakerActive = true;
+  feedSpeaker();
+  audio.muteSpk(0);
+  state = "playing";
+  statusDetail = "Speaker melody started";
+  report();
+#else
   if(BUZZER_PIN<0||BUZZER_ACTIVE){finish("error","Set PWM pin and use passive buzzer");return;}
   audio.muteMic(1);
   state="playing";statusDetail="PWM melody started";
   noteIndex=0;nextNote=millis();
   // Start actual PWM before reporting playing.
   tone(BUZZER_PIN,notes[0],lengths[0]*280);nextNote=millis()+lengths[0]*330;noteIndex=1;report();
+#endif
 }
 void playbackTick(){
+#if USE_BOARD_SPEAKER
+  feedSpeaker();
+  if (speakerActive && noteIndex == NOTE_COUNT && static_cast<long>(millis() - speakerTailAt) >= 0) {
+    finish("completed", "Speaker melody sequence completed");
+  }
+#else
   if(noteIndex<0 || (long)(millis()-nextNote)<0) return;
   if(noteIndex>=NOTE_COUNT){finish("completed","PWM melody sequence completed");return;}
   tone(BUZZER_PIN,notes[noteIndex],lengths[noteIndex]*280);
   nextNote=millis()+lengths[noteIndex]*330;noteIndex++;
+#endif
 }
 void poll(){
   String body;
@@ -115,7 +211,7 @@ void poll(){
   JsonDocument d;if(deserializeJson(d,body))return;
   if(d["command"].is<const char*>()){
     String cmd=d["command"].as<const char*>(), id=d["id"].as<const char*>();
-    if(cmd=="STOP_MUSIC"){if(state=="playing"){finish("stopped","PWM playback interrupted");}commandId=id;finish("stopped","PWM output stopped");}
+    if(cmd=="STOP_MUSIC"){if(state=="playing"){finish("stopped","Playback interrupted");}commandId=id;finish("stopped","Audio output stopped");}
     else if(cmd=="PLAY_MUSIC"){
       if(state=="playing"){finish("stopped","Replaced by new play command");}
       play(id);
@@ -162,8 +258,13 @@ bool upload(){
 }
 void setup(){
   Serial.begin(115200);
+#if !USE_BOARD_SPEAKER
   if(BUZZER_PIN>=0){pinMode(BUZZER_PIN,OUTPUT);silence();}
+#endif
   audio.configAudio(configA);audio.begin();audio.muteSpk(1);
+#if USE_BOARD_SPEAKER
+  audio.setSpkGain(55);
+#endif
   aac.configAudio(configA);mp4.configAudio(configA,CODEC_AAC);
   mp4.setRecordingDuration(RECORD_SECONDS);mp4.setRecordingFileCount(1);
   mp4.setRecordingFileName("DP");mp4.setRecordingDataType(STORAGE_AUDIO);
@@ -191,5 +292,5 @@ void loop(){
     hasVolume=volume>=0;
     if(volume>TRIGGER_VOL){if(capture())upload();}
   }
-  delay(25);
+  delay(USE_BOARD_SPEAKER && state=="playing" ? 2 : 25);
 }
