@@ -18,7 +18,7 @@ class TextInput(BaseModel):
 class Report(BaseModel):
     model_config=ConfigDict(extra="forbid")
     state: Literal["listening","recording","uploading","waiting","playing","completed","stopped","error"]
-    volume: int=Field(default=0,ge=0,le=1000000)
+    volume: int | None=Field(default=None,ge=0,le=1000000)
     command_id: str | None=None
     detail: str=Field(default="",max_length=240)
 class Scene(BaseModel):
@@ -145,7 +145,7 @@ def create_app(desk=None):
         desk.inference.update(state="queued",transcript="",command=None,ms=None,asr=None,error=None)
         t=asyncio.create_task(desk.infer(**kw)); tasks.add(t); t.add_done_callback(tasks.discard)
     @app.get("/")
-    async def index(): return FileResponse(ROOT/"index.html")
+    async def index(): return FileResponse(ROOT/"index.html", media_type="text/html")
     @app.get("/app.js")
     async def js(): return FileResponse(ROOT/"app.js",media_type="application/javascript")
     @app.get("/style.css")

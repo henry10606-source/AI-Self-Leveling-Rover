@@ -36,6 +36,8 @@ flowchart TD
 
 實體狀態：listening → recording → uploading → waiting → playing → completed / stopped / error → listening。遇到音訊或 AI 故障不執行指令。硬體回報與 AI 推論是不同狀態欄。
 
+Ollama 的直接語音路徑使用 `/v1/audio/transcriptions`。後端在呼叫之前用 FFmpeg 將 MP4 轉為 WAV。意圖分類使用 `/api/chat` 的 `format` JSON Schema，分類後再次驗證參數。板端回報可省略未量測的音量，網頁會顯示空值。
+
 指令排入佇列不是成功；開始/完成由板子含 command_id 的回報確認。8 秒未回報則離線。佇列指令 20 秒逾期；播放中回報延長至 60 秒。Wi-Fi 斷線板子停止 PWM。單板室內 LAN 使用。
 
 ## 指令格式
