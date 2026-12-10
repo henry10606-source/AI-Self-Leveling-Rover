@@ -14,3 +14,8 @@
 #define BUZZER_ACTIVE false // passive buzzer required for melody
 #define BUZZER_ACTIVE_HIGH true
 #endif
+
+// Enable only with a verified amplifier connected to the board audio output.
+#ifndef USE_BOARD_SPEAKER
+#define USE_BOARD_SPEAKER 0
+#endif

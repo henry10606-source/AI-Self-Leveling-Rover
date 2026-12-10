@@ -38,7 +38,7 @@ RTX 5070 的 CUDA 版 PyTorch 可在已建立的虛擬環境中安裝並驗證�
 ```
 使用自己清楚錄下的「唱一首歌給我聽」音訊，比對實際逐字稿及命令。第一個指令驗收全部十種意圖。`--native-container` 直接傳原始容器，供檢查 Ollama API。`direct` 會先將 MP4 轉成 WAV，再呼叫 Ollama 的 `/v1/audio/transcriptions`。`auto` 在直接轉寫出錯時改走 Whisper。若直接轉寫的中文品質不佳，可以用 `whisper` 強制使用 Whisper Base。判斷轉寫品質仍需核對原音。
 
-## C. Arduino 與板子（尚未實機確認）
+## C. Arduino 與板子
 
 1. 安裝 Arduino IDE 2.x 和 ArduinoJson v7，依 [Realtek 官方指南](https://ameba-doc-arduino-sdk.readthedocs-hosted.com/en/latest/ameba_pro2/amb82-mini/Getting_Started/Getting%20Started%20with%20Ameba.html) 選擇板卡。AmebaPro2 4.1.1-build20261207 的 CLI 目標為 `realtek:AmebaPro2:Ameba_AMB82-MINI-V1` 或 `realtek:AmebaPro2:Ameba_AMB82-MINI-V2`，舊版 SDK 使用 `realtek:AmebaPro2:Ameba_AMB82-MINI`。DeskPilot 與教授的音量觸發範例需要含 `Audio::micLevel()` 的 SDK。穩定版 4.1.0 的標頭缺少這個 API，可從 [官方預覽索引](https://raw.githubusercontent.com/Ameba-AIoT/ameba-arduino-pro2/dev/Arduino_package/package_realtek_amebapro2_early_index.json) 安裝相容版本。Windows 上建議把 SDK、草稿與暫存建構目錄放在短路徑。先接 `CH340` USB 孔並確認實際序列埠。若顯示 USB Serial／Code 28，安裝 [WCH 的 CH341SER 驅動](https://github.com/WCH-IC/download/releases)。
 2. 先跑教授原始 RecordMP4_Audio_SDcard 範例（不同麥克風需調 AudioSetting preset）。確認 SD 卡能錄到音聲，必要時用相容格式 FAT32 的 microSD，先備份既有內容。再單獨跑教授 Ollama_sendAudio 的音量偵測段或 DeskPilot 的 Serial Monitor 觀察原始值。
@@ -62,9 +62,17 @@ RTX 5070 的 CUDA 版 PyTorch 可在已建立的虛擬環境中安裝並驗證�
 #define BUZZER_PIN -1
 #define BUZZER_ACTIVE false
 #define BUZZER_ACTIVE_HIGH true
+// 已確認板載音訊輸出接至外接擴大器時，設為 1。
+#define USE_BOARD_SPEAKER 0
 ```
 
 裸喇叭與外接擴大器須個別按元件文件確認供電、訊號及阻抗，勿依蜂鳴器接法接到 GPIO。實機順序為教授的錄音範例、麥克風門檻、SD 上的 AAC/MP4 回放、獨立 PWM、Wi-Fi 心跳、音訊上傳、指令回傳、播放／停止回報。原有接線若占用腳位，先記錄接線與元件型號再選輸出。
+
+### 使用板載音訊輸出與喇叭
+
+1. 對照 [教授的 AMB82-MINI＋PAM8403 組裝照片](https://github.com/rkuo2000/EdgeAI-AmebaPro2/blob/main/assets/AMB82-mini_PAM8403.jpg) 和 [Realtek 音訊輸出圖](https://ameba-doc-arduino-sdk.readthedocs-hosted.com/en/latest/ameba_pro2/amb82-mini/Example_Guides/Multimedia/Play%20MP3%20with%20SD%20card.html)，辨識板上音訊輸出、擴大板的訊號輸入與喇叭輸出。已有課堂驗證過的接線可原樣沿用。新接線前先斷電，按實際元件資料確認供電極性、電流容量與喇叭阻抗。把板端音訊輸出和訊號地接到擴大器輸入，喇叭接同一聲道的 `OUT+`、`OUT-`，避免把 `OUT-` 當成訊號地。
+2. 用 [教授的 SDCardPlayMP3 範例](https://github.com/rkuo2000/EdgeAI-AmebaPro2/blob/main/Arduino/AMB82-mini/SDCardPlayMP3/SDCardPlayMP3.ino) 以低音量播放短音檔，確認出聲。DeskPilot 的〈小星星〉由韌體產生，microSD 繼續用於語音錄製。
+3. 在 `config.local.h` 設定 `USE_BOARD_SPEAKER 1`，選擇實際板卡與 CH340 對應的 COM 埠，依上方步驟編譯及燒錄。播放時暫停麥克風偵測，網頁上原有的「停止蜂鳴器」按鈕會向同一台板子送出 `STOP_MUSIC`。
 
 ## D. 展示及排錯
 - 說「唱一首歌給我聽」或「我想聽點音樂」，待 AI 輸出 PLAY_MUSIC 後觀察播放回報。要停止請使用網頁停止按鈕或文字輸入「停止播放」。播放時麥克風監聽關閉；本版不支援播放時板載麥克風辨識停止命令。

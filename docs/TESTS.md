@@ -77,7 +77,8 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 | Windows 桌面上的 Arduino CLI，AmebaPro2 4.1.1-build20261207 | 教授的錄音範例在 V1／V2 都產生映像，分別為 4,788,224／4,763,648 位元組。修正 ArduinoJson 的 `detail` 名稱衝突後，DeskPilot 的 V1 Wi-Fi 版和 V2 編譯均通過 |
 | 韌體燒錄 | V1 DeskPilot Wi-Fi 版在 COM3 上傳成功 |
 | 板載麥克風、錄音與 Wi-Fi 上傳 | 16 kHz 並以板端音量觸發，microSD AAC／MP4 自動上傳，本機 AI 控制虛擬桌燈通過 |
-| 實體蜂鳴器、播放期間防自觸發與停止 | 待驗證 |
+| 實體喇叭播放及停止 | AMB82-MINI V1 實機通過，使用既有擴大器與喇叭 |
+| 播放期間防自觸發 | 本次播放至停止之間未出現新的語音事件。長時間與完整播畢仍待驗證 |
 | 實際 Wi-Fi 斷線重連 | 待驗證 |
 
 ### Windows 本機 Wi-Fi 實機驗收
@@ -85,5 +86,6 @@ PyTorch 2.9.1+cu128 已在 RTX 5070（CUDA capability 12.0）執行 CUDA 張量�
 - 16 kHz 診斷版本在 microSD 產生 15.296 秒的單聲道 AAC／MP4。用板上的 USB Mass Storage 模式讀出檔案後，使用者確認說的是 15%。單次語句送入本機 API，Gemma 辨識 `SET_BRIGHTNESS 15`，虛擬桌燈實際更新為 15%（668 ms）。
 - 在 COM3 成功燒錄 DeskPilot V1 Wi-Fi 版本，使用板載類比麥克風、16 kHz 與 microSD。板子加入區網並回報實際心跳，網頁由離線切到監聽中。
 - 2026-12-10 22:19（臺灣時間），使用者在板子前說「喂，幫我開燈」。板子音量觸發錄音，透過 Wi-Fi POST MP4 到本機 FastAPI（HTTP 202）。Gemma 轉寫為「喂,幫我開燈。」，回傳 `LIGHT_ON`（10,898 ms），虛擬桌燈由關閉切換為開啟，板子隨後恢復監聽。
-- 本輪保持蜂鳴器腳位未設定，PWM、實際發聲、播放停止與實際 Wi-Fi 斷線重連待測。
+- 2026-12-10，喇叭整合版以 AmebaPro2 4.1.1-build20261207 編譯 AMB82-MINI V1，透過 CH340 燒錄成功。RESET 後恢復 Wi-Fi 心跳。現場說「我想聽點音樂」，Gemma 回傳 `PLAY_MUSIC`（9,461 ms）。板子在指令入列後約 454 ms 回報 `playing`，現場聽到〈小星星〉。播放途中按網頁「停止蜂鳴器」，板子在停止指令入列後約 486 ms 回報 `stopped`，現場確認聲音停止。
+- 喇叭測試使用板載音訊輸出。被動式 PWM 蜂鳴器及主動切斷 Wi-Fi 的斷線重連測試待驗證。
 使用 `python -m backend.probe` 取得真實模型結果，再依 SETUP 操作板子。記下完整實際逐字稿、預期/實際指令、推論 ms、硬體執行結果及錯誤；不要預填成功。
